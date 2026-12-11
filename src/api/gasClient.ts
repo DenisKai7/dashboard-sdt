@@ -1,3 +1,5 @@
+import type { DashboardPayload, UserProfile } from "../types/tracker";
+
 const API_URL = import.meta.env.VITE_GAS_API_URL as string;
 
 export interface GasResponse<T = unknown> {
@@ -14,12 +16,12 @@ export async function callGasApi<T = unknown>(
   if (!API_URL) {
     return {
       ok: false,
-      message: "VITE_GAS_API_URL belum dikonfigurasi di file .env",
+      message: "VITE_GAS_API_URL belum diatur di file .env",
     };
   }
 
   try {
-    const response = await fetch(API_URL, {
+    const res = await fetch(API_URL, {
       method: "POST",
       headers: {
         "Content-Type": "text/plain;charset=utf-8",
@@ -31,19 +33,51 @@ export async function callGasApi<T = unknown>(
       }),
     });
 
-    if (!response.ok) {
-      return { ok: false, message: `HTTP Error ${response.status}` };
+    if (!res.ok) {
+      return { ok: false, message: `HTTP Error ${res.status}` };
     }
 
-    const result = (await response.json()) as GasResponse<T>;
-    return result;
-  } catch (error) {
+    return (await res.json()) as GasResponse<T>;
+  } catch (err) {
     return {
       ok: false,
       message:
-        error instanceof Error
-          ? error.message
-          : "Gagal terhubung ke server GAS",
+        err instanceof Error ? err.message : "Gagal menghubungi server GAS.",
     };
   }
 }
+
+export const api = {
+  login: (email: string, password: string) =>
+    callGasApi<{ token: string; user: UserProfile }>("login", {
+      email,
+      password,
+    }),
+
+  getDashboardData: (token: string, periode?: string) =>
+    callGasApi<DashboardPayload>("getDashboardData", { periode }, token),
+
+  createProject: (token: string, payload: Partial<Record<string, unknown>>) =>
+    callGasApi<{ project_id: string }>("createProject", payload, token),
+
+  updateProject: (token: string, payload: Record<string, unknown>) =>
+    callGasApi("updateProject", payload, token),
+
+  deleteProject: (token: string, project_id: string) =>
+    callGasApi("deleteProject", { project_id }, token),
+
+  createLog: (token: string, payload: Record<string, unknown>) =>
+    callGasApi<{ log_id: string }>("createLog", payload, token),
+
+  updateLog: (token: string, payload: Record<string, unknown>) =>
+    callGasApi("updateLog", payload, token),
+
+  deleteLog: (token: string, log_id: string) =>
+    callGasApi("deleteLog", { log_id }, token),
+
+  createTarget: (token: string, payload: Record<string, unknown>) =>
+    callGasApi<{ target_id: string }>("createTarget", payload, token),
+
+  updateTargetRealization: (token: string, payload: Record<string, unknown>) =>
+    callGasApi("updateTargetRealization", payload, token),
+};
