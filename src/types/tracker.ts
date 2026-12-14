@@ -1,5 +1,6 @@
-export type Role = "karyawan" | "manager";
-export type SubDivisi = "SDT" | "STC" | "ALL";
+export type UserRole = "manager" | "karyawan";
+export type SubDivisi = "ALL" | "SDT" | "STC";
+export type PriorityLevel = "Low" | "Medium" | "High";
 export type ProjectStatus =
   | "Open"
   | "In Progress"
@@ -7,23 +8,23 @@ export type ProjectStatus =
   | "Waiting Review"
   | "Revision"
   | "Completed";
-export type PriorityLevel = "Low" | "Medium" | "High";
-export type LogCategory =
+
+export type JobdescCategory =
   | "Rutinitas Divisi"
   | "Projek Penugasan"
   | "Administrasi & KTA"
   | "Koordinasi";
-export type LogStatus = "In Progress" | "Done" | "Blocked";
+
+export type DailyLogStatus = "In Progress" | "Done" | "Blocked";
 
 export interface UserProfile {
   user_id: string;
   nama: string;
   email: string;
-  role: Role;
+  role: UserRole;
   sub_divisi: SubDivisi;
   jabatan: string;
-  is_active?: boolean;
-  exp?: number;
+  is_active: boolean;
 }
 
 export interface ProjectAssignment {
@@ -42,20 +43,20 @@ export interface ProjectAssignment {
   updated_at: string;
 }
 
-export interface DailyLog {
+export interface DailyLogEntry {
   log_id: string;
   tanggal: string;
   user_id: string;
   project_id: string;
-  kategori_jobdesc: LogCategory;
+  kategori_jobdesc: JobdescCategory;
   aktivitas: string;
   output_hasil: string;
-  status: LogStatus;
+  status: DailyLogStatus;
   kendala: string;
   created_at: string;
 }
 
-export interface TargetKPI {
+export interface TargetKpiItem {
   target_id: string;
   periode: string;
   user_id: string;
@@ -67,18 +68,9 @@ export interface TargetKPI {
   catatan: string;
 }
 
-export interface DashboardAlerts {
-  overdueProjects: ProjectAssignment[];
-  blockedProjects: ProjectAssignment[];
-  blockedLogs: DailyLog[];
-  idleEmployees: UserProfile[];
-}
-
 export interface DashboardPayload {
   users: UserProfile[];
-  allEmployees: UserProfile[];
   projects: ProjectAssignment[];
-  logs: DailyLog[];
-  targets: TargetKPI[];
-  alerts: DashboardAlerts;
+  dailyLogs: DailyLogEntry[];
+  targetsKpi: TargetKpiItem[];
 }

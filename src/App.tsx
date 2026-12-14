@@ -1,204 +1,276 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { AuthProvider, useAuth } from "./context/AuthContext";
-import { api } from "./api/gasClient";
-import type { DashboardPayload, UserProfile } from "./types/tracker";
-import { LoginPage } from "./pages/LoginPage";
-import { SidebarLayout, type NavTab } from "./components/layout/SidebarLayout";
-import { DashboardPage } from "./pages/DashboardPage";
-import ProjectsPage from "./pages/ProjectsPage";
-import DailyLogsPage from "./pages/DailyLogsPage";
-import { TargetsKpiPage } from "./pages/TargetsKpiPage";
+import React, { useEffect, useMemo, useState } from "react";
+import { AppShell, type NavTab } from "./components/layout/AppShell";
+import { ProjectsPage } from "./pages/ProjectsPage";
+import { DailyLogsPage } from "./pages/DailyLogsPage";
+import { StatusBadge } from "./components/common/StatusBadge";
+import {
+  createDailyLogApi,
+  createProjectApi,
+  FALLBACK_USERS,
+  fetchDashboardData,
+  updateProjectApi,
+} from "./services/trackerApi";
+import type {
+  DailyLogEntry,
+  ProjectAssignment,
+  SubDivisi,
+  TargetKpiItem,
+  UserProfile,
+} from "./types/tracker";
 
-const EMPTY_DATA: DashboardPayload = {
-  users: [],
-  allEmployees: [],
-  projects: [],
-  logs: [],
-  targets: [],
-  alerts: {
-    overdueProjects: [],
-    blockedProjects: [],
-    blockedLogs: [],
-    idleEmployees: [],
-  },
-};
-
-const TrackerAppContent: React.FC = () => {
-  const { user, token, logout } = useAuth();
-  const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
-  const [subDivisiFilter, setSubDivisiFilter] = useState<"ALL" | "SDT" | "STC">(
-    "ALL",
-  );
-  const [data, setData] = useState<DashboardPayload>(EMPTY_DATA);
-  const [loadingData, setLoadingData] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3500);
-  };
-
-  const fetchAll = useCallback(async () => {
-    if (!token) return;
-    setLoadingData(true);
-    try {
-      const res = await api.getDashboardData(token);
-      if (!res.ok) {
-        if (res.message?.toLowerCase().includes("sesi")) {
-          logout();
-          return;
-        }
-        showToast(res.message || "Gagal memuat data.");
-        return;
-      }
-      if (res.data) {
-        setData(res.data);
-      }
-    } finally {
-      setLoadingData(false);
-    }
-  }, [token, logout]);
+export const App: React.FC = () => {
+  const [activeTab, setActiveTab] = useState<NavTab>("projects");
+  const [subDivisiFilter, setSubDivisiFilter] = useState<SubDivisi>("ALL");
+  const [users, setUsers] = useState<UserProfile[]>(FALLBACK_USERS);
+  const [currentUserId, setCurrentUserId] = useState<string>("USR-001");
+  const [projects, setProjects] = useState<ProjectAssignment[]>([]);
+  const [dailyLogs, setDailyLogs] = useState<DailyLogEntry[]>([]);
+  const [targetsKpi, setTargetsKpi] = useState<TargetKpiItem[]>([]);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (token) {
-      fetchAll();
-    }
-  }, [token, fetchAll]);
+    let mounted = true;
+    (async () => {
+      try {
+        const data = await fetchDashboardData();
+        if (!mounted) return;
+        if (data.users?.length) setUsers(data.users);
+        setProjects(data.projects || []);
+        setDailyLogs(data.dailyLogs || []);
+        setTargetsKpi(data.targetsKpi || []);
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const usersMap = useMemo(() => {
     const map: Record<string, UserProfile> = {};
-    [...data.allEmployees, ...data.users].forEach((u) => {
-      map[u.user_id] = u;
-    });
-    if (user) {
-      map[user.user_id] = user;
-    }
+    for (const u of users) map[u.user_id] = u;
     return map;
-  }, [data.allEmployees, data.users, user]);
+  }, [users]);
 
-  if (!user || !token) {
-    return <LoginPage />;
-  }
+  const currentUser = usersMap[currentUserId] || users[0];
+
+  const employees = useMemo(
+    () => users.filter((u) => u.is_active && u.role === "karyawan"),
+    [users],
+  );
 
   const handleCreateProject = async (payload: Record<string, unknown>) => {
-    const res = await api.createProject(token, payload);
-    if (res.ok) {
-      showToast("Projek baru berhasil dibuat & PIC ditugaskan.");
-      await fetchAll();
-    } else {
-      showToast(res.message || "Gagal membuat projek.");
-    }
+    const created = await createProjectApi({
+      ...payload,
+      assigned_by: currentUser.user_id,
+    });
+    setProjects((prev) => [created, ...prev]);
   };
 
   const handleUpdateProject = async (payload: Record<string, unknown>) => {
-    const res = await api.updateProject(token, payload);
-    if (res.ok) {
-      showToast("Status projek diperbarui.");
-      await fetchAll();
-    } else {
-      showToast(res.message || "Gagal memperbarui projek.");
-    }
+    const targetId = String(payload.project_id || "");
+    const existing = projects.find((p) => p.project_id === targetId);
+    const merged = existing ? { ...existing, ...payload } : payload;
+    const updated = await updateProjectApi(merged);
+    setProjects((prev) =>
+      prev.map((p) => (p.project_id === targetId ? { ...p, ...updated } : p)),
+    );
   };
 
   const handleCreateLog = async (payload: Record<string, unknown>) => {
-    const res = await api.createLog(token, payload);
-    if (res.ok) {
-      showToast("Daily jobdesc log tersimpan.");
-      await fetchAll();
-    } else {
-      showToast(res.message || "Gagal menyimpan log.");
-    }
+    const created = await createDailyLogApi(payload);
+    setDailyLogs((prev) => [created, ...prev]);
   };
 
-  const handleCreateTarget = async (payload: Record<string, unknown>) => {
-    const res = await api.createTarget(token, payload);
-    if (res.ok) {
-      showToast("Target KPI berhasil ditambahkan.");
-      await fetchAll();
-    } else {
-      showToast(res.message || "Gagal menambahkan target.");
-    }
-  };
+  const filteredProjects = useMemo(
+    () =>
+      subDivisiFilter === "ALL"
+        ? projects
+        : projects.filter((p) => p.sub_divisi === subDivisiFilter),
+    [projects, subDivisiFilter],
+  );
 
-  const handleUpdateRealization = async (
-    target_id: string,
-    realisasi_angka: number,
-  ) => {
-    const res = await api.updateTargetRealization(token, {
-      target_id,
-      realisasi_angka,
-    });
-    if (res.ok) {
-      showToast("Realisasi KPI diperbarui.");
-      await fetchAll();
-    } else {
-      showToast(res.message || "Gagal memperbarui realisasi.");
-    }
-  };
+  const filteredKpi = useMemo(
+    () =>
+      targetsKpi.filter((t) => {
+        if (subDivisiFilter === "ALL") return true;
+        return usersMap[t.user_id]?.sub_divisi === subDivisiFilter;
+      }),
+    [targetsKpi, usersMap, subDivisiFilter],
+  );
 
   return (
-    <SidebarLayout
+    <AppShell
       activeTab={activeTab}
       onSelectTab={setActiveTab}
+      currentUser={currentUser}
       subDivisiFilter={subDivisiFilter}
       onChangeSubDivisi={setSubDivisiFilter}
-      onRefresh={fetchAll}
-      loadingData={loadingData}
-      toast={toast}
     >
-      {activeTab === "dashboard" && (
-        <DashboardPage
-          currentUser={user}
-          data={data}
-          subDivisiFilter={subDivisiFilter}
-          usersMap={usersMap}
-        />
-      )}
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200/80 rounded-xl px-4 py-2.5 text-xs">
+        <span className="text-slate-600 font-medium">
+          Simulasi Pengguna Aktif:
+        </span>
+        <select
+          value={currentUserId}
+          onChange={(e) => setCurrentUserId(e.target.value)}
+          className="border border-slate-300 rounded-lg px-2.5 py-1 bg-white font-bold text-[#0D2B6B]"
+        >
+          {users.map((u) => (
+            <option key={u.user_id} value={u.user_id}>
+              {u.nama} ({u.role.toUpperCase()} • {u.sub_divisi})
+            </option>
+          ))}
+        </select>
+      </div>
 
-      {activeTab === "projects" && (
+      {loading ? (
+        <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-600">
+          Memuat data monitoring SDT & STC...
+        </div>
+      ) : activeTab === "projects" ? (
         <ProjectsPage
-          currentUser={user}
-          projects={data.projects}
-          employees={data.allEmployees}
+          currentUser={currentUser}
+          projects={projects}
+          employees={employees}
           usersMap={usersMap}
           subDivisiFilter={subDivisiFilter}
           onCreateProject={handleCreateProject}
           onUpdateProject={handleUpdateProject}
         />
-      )}
-
-      {activeTab === "logs" && (
+      ) : activeTab === "daily-logs" ? (
         <DailyLogsPage
-          currentUser={user}
-          logs={data.logs}
-          projects={data.projects}
+          currentUser={currentUser}
+          logs={dailyLogs}
+          projects={projects}
           usersMap={usersMap}
           subDivisiFilter={subDivisiFilter}
           onCreateLog={handleCreateLog}
         />
-      )}
+      ) : activeTab === "kpi" ? (
+        <div className="w-full min-w-0 bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+          <div>
+            <h2 className="text-xl font-extrabold text-[#0D2B6B]">
+              Target & Realisasi KPI Bulanan
+            </h2>
+            <p className="text-xs text-slate-600 mt-0.5">
+              Sinkron dengan tab <code>Targets_KPI</code> pada database
+              spreadsheet.
+            </p>
+          </div>
+          <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+            <table className="w-full text-left border-collapse text-sm min-w-[700px]">
+              <thead>
+                <tr className="bg-[#0A1931] text-white text-xs uppercase tracking-wider">
+                  <th className="py-3 px-4">Periode</th>
+                  <th className="py-3 px-4">Personil</th>
+                  <th className="py-3 px-4">Indikator KPI</th>
+                  <th className="py-3 px-4">Target</th>
+                  <th className="py-3 px-4">Realisasi</th>
+                  <th className="py-3 px-4">Capaian</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredKpi.map((item) => (
+                  <tr key={item.target_id} className="hover:bg-sky-50/40">
+                    <td className="py-3 px-4 text-xs font-semibold">
+                      {item.periode}
+                    </td>
+                    <td className="py-3 px-4 text-xs font-bold text-[#0D2B6B]">
+                      {usersMap[item.user_id]?.nama || item.user_id}
+                    </td>
+                    <td className="py-3 px-4 text-xs text-slate-800">
+                      {item.indikator_kpi}
+                    </td>
+                    <td className="py-3 px-4 text-xs font-semibold">
+                      {item.target_angka.toLocaleString("id-ID")} {item.satuan}
+                    </td>
+                    <td className="py-3 px-4 text-xs font-semibold">
+                      {item.realisasi_angka.toLocaleString("id-ID")}{" "}
+                      {item.satuan}
+                    </td>
+                    <td className="py-3 px-4 text-xs font-extrabold text-[#0D2B6B]">
+                      {item.capaian_persen.toFixed(1)}%
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      ) : (
+        <div className="w-full min-w-0 space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+            <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+              <p className="text-xs text-slate-500 font-semibold">
+                Total Projek
+              </p>
+              <p className="text-2xl font-extrabold text-[#0D2B6B] mt-1">
+                {filteredProjects.length}
+              </p>
+            </div>
+            <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+              <p className="text-xs text-slate-500 font-semibold">
+                Projek Blocked
+              </p>
+              <p className="text-2xl font-extrabold text-red-600 mt-1">
+                {
+                  filteredProjects.filter((p) => p.status_projek === "Blocked")
+                    .length
+                }
+              </p>
+            </div>
+            <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+              <p className="text-xs text-slate-500 font-semibold">
+                Projek Selesai
+              </p>
+              <p className="text-2xl font-extrabold text-emerald-700 mt-1">
+                {
+                  filteredProjects.filter(
+                    (p) => p.status_projek === "Completed",
+                  ).length
+                }
+              </p>
+            </div>
+            <div className="bg-white border border-slate-200/80 rounded-2xl p-4 shadow-xs">
+              <p className="text-xs text-slate-500 font-semibold">
+                Total Log Harian
+              </p>
+              <p className="text-2xl font-extrabold text-sky-700 mt-1">
+                {dailyLogs.length}
+              </p>
+            </div>
+          </div>
 
-      {activeTab === "targets" && (
-        <TargetsKpiPage
-          currentUser={user}
-          targets={data.targets}
-          employees={data.allEmployees}
-          usersMap={usersMap}
-          subDivisiFilter={subDivisiFilter}
-          onCreateTarget={handleCreateTarget}
-          onUpdateRealization={handleUpdateRealization}
-        />
+          <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs space-y-3">
+            <h3 className="font-bold text-[#0D2B6B] text-base">
+              Ringkasan Projek Terkini
+            </h3>
+            <div className="divide-y divide-slate-100">
+              {filteredProjects.slice(0, 5).map((p) => (
+                <div
+                  key={p.project_id}
+                  className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-900 truncate">
+                      {p.judul_projek}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      PIC: {usersMap[p.pic_user_id]?.nama || p.pic_user_id} •
+                      Deadline: {p.deadline} • Progres: {p.progress_persen}%
+                    </p>
+                  </div>
+                  <StatusBadge status={p.status_projek} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
       )}
-    </SidebarLayout>
+    </AppShell>
   );
 };
-
-export function App() {
-  return (
-    <AuthProvider>
-      <TrackerAppContent />
-    </AuthProvider>
-  );
-}
 
 export default App;
