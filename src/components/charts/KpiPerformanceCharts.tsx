@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { TrendingUp, Users, Eye, Play, Pause } from "lucide-react";
+import { TrendingUp, Users, Eye } from "lucide-react";
 import type {
   DailyLogEntry,
   ProjectAssignment,
@@ -63,16 +63,13 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
   const series = BASE_SERIES[subDivisiFilter] || BASE_SERIES.ALL;
   const [selectedMetric, setSelectedMetric] = useState<MetricKey>("all");
   const [activeMonthIdx, setActiveMonthIdx] = useState<number>(0);
-  const [isLooping, setIsLooping] = useState<boolean>(true);
-  const [userPaused, setUserPaused] = useState<boolean>(false);
 
   useEffect(() => {
-    if (!isLooping || userPaused) return;
     const interval = setInterval(() => {
       setActiveMonthIdx((prev) => (prev + 1) % MONTHS.length);
     }, 950);
     return () => clearInterval(interval);
-  }, [isLooping, userPaused]);
+  }, []);
 
   const svgW = 760;
   const svgH = 240;
@@ -108,7 +105,7 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
       <style>{`
         @keyframes kpiSweepLeftToRight {
           0% { transform: translateX(-100%); }
-          100% { transform: translateX(200%); }
+          100% { transform: translateX(220%); }
         }
         @keyframes pulseRing {
           0% { r: 4; opacity: 0.75; }
@@ -128,37 +125,12 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
             </h3>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Penunjuk berjalan otomatis kiri ke kanan; arahkan kursor atau klik
-            bulan untuk menjeda.
+            Animasi berjalan berulang dari kiri ke kanan; arahkan kursor atau
+            klik bulan untuk memilih titik.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => {
-              setUserPaused(false);
-              setIsLooping((v) => !v);
-            }}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-              isLooping && !userPaused
-                ? "bg-sky-600 text-white hover:bg-sky-700"
-                : "bg-slate-200 text-slate-800 hover:bg-slate-300"
-            }`}
-          >
-            {isLooping && !userPaused ? (
-              <>
-                <Pause className="w-3 h-3" />
-                <span>Jeda</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3 h-3" />
-                <span>Jalan</span>
-              </>
-            )}
-          </button>
-
           {(
             [
               { key: "all", label: "Semua" },
@@ -186,16 +158,9 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
         </div>
       </div>
 
-      {/* Info Card Bulan Aktif */}
       <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
         <div className="flex items-center gap-2">
-          <span
-            className={`w-2 h-2 rounded-full ${
-              isLooping && !userPaused
-                ? "bg-emerald-500 animate-ping"
-                : "bg-amber-500"
-            }`}
-          />
+          <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
           <span className="font-extrabold text-[#0D2B6B]">
             Periode {MONTHS[activeMonthIdx]} 2026
           </span>
@@ -224,22 +189,18 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
       </div>
 
       <div className="relative w-full overflow-x-auto rounded-xl">
-        {/* Efek Kilau Berjalan Kiri ke Kanan di Atas Area Plot */}
-        {isLooping && !userPaused && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-4 left-11 right-5 overflow-hidden z-10"
+        >
           <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-4 left-11 right-5 overflow-hidden z-10"
-          >
-            <div
-              className="kpi-sweep-bar w-1/3 h-full bg-gradient-to-r from-transparent via-sky-300/15 to-transparent"
-              style={{ animation: "kpiSweepLeftToRight 3.6s linear infinite" }}
-            />
-          </div>
-        )}
+            className="kpi-sweep-bar w-1/3 h-full bg-gradient-to-r from-transparent via-sky-300/20 to-transparent"
+            style={{ animation: "kpiSweepLeftToRight 3.4s linear infinite" }}
+          />
+        </div>
 
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
-          onMouseLeave={() => setUserPaused(false)}
           className="w-full min-w-[540px] h-auto select-none"
           role="img"
           aria-label="Grafik Performance Pencapaian Tahunan KPI Utama"
@@ -289,7 +250,6 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
             Target 100%
           </text>
 
-          {/* Garis Penunjuk Vertikal Berjalan */}
           <line
             x1={focusedX}
             y1={padT}
@@ -349,14 +309,8 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
                   height={plotH + 20}
                   fill="transparent"
                   className="cursor-pointer"
-                  onMouseEnter={() => {
-                    setUserPaused(true);
-                    setActiveMonthIdx(idx);
-                  }}
-                  onClick={() => {
-                    setUserPaused(true);
-                    setActiveMonthIdx(idx);
-                  }}
+                  onMouseEnter={() => setActiveMonthIdx(idx)}
+                  onClick={() => setActiveMonthIdx(idx)}
                 />
 
                 {showOps && (
@@ -464,8 +418,6 @@ export const ManagerPersonnelProgressChart: React.FC<
   PersonnelProgressChartProps
 > = ({ users, projects, dailyLogs, targetsKpi, subDivisiFilter }) => {
   const [cursorIdx, setCursorIdx] = useState<number>(0);
-  const [isLooping, setIsLooping] = useState<boolean>(true);
-  const [userPaused, setUserPaused] = useState<boolean>(false);
 
   const rows = useMemo(() => {
     const activeUsers = users.filter((u) => {
@@ -545,12 +497,12 @@ export const ManagerPersonnelProgressChart: React.FC<
   }, [users, projects, dailyLogs, targetsKpi, subDivisiFilter]);
 
   useEffect(() => {
-    if (!isLooping || userPaused || rows.length === 0) return;
+    if (rows.length === 0) return;
     const interval = setInterval(() => {
       setCursorIdx((prev) => (prev + 1) % rows.length);
     }, 1100);
     return () => clearInterval(interval);
-  }, [isLooping, userPaused, rows.length]);
+  }, [rows.length]);
 
   const safeIdx = rows.length > 0 ? cursorIdx % rows.length : 0;
   const activeRow = rows[safeIdx] || null;
@@ -560,7 +512,7 @@ export const ManagerPersonnelProgressChart: React.FC<
       <style>{`
         @keyframes barShimmerLeftToRight {
           0% { transform: translateX(-100%); }
-          100% { transform: translateX(250%); }
+          100% { transform: translateX(260%); }
         }
         @media (prefers-reduced-motion: reduce) {
           .bar-shimmer-track { animation: none !important; }
@@ -576,41 +528,14 @@ export const ManagerPersonnelProgressChart: React.FC<
             </h3>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Sorotan berjalan otomatis per personil; arahkan kursor atau klik
-            baris untuk menjeda.
+            Alur progres berjalan terus dari kiri ke kanan; arahkan kursor atau
+            klik personil untuk melihat detail.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <button
-            type="button"
-            onClick={() => {
-              setUserPaused(false);
-              setIsLooping((v) => !v);
-            }}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-              isLooping && !userPaused
-                ? "bg-sky-600 text-white hover:bg-sky-700"
-                : "bg-slate-200 text-slate-800 hover:bg-slate-300"
-            }`}
-          >
-            {isLooping && !userPaused ? (
-              <>
-                <Pause className="w-3 h-3" />
-                <span>Jeda</span>
-              </>
-            ) : (
-              <>
-                <Play className="w-3 h-3" />
-                <span>Jalan</span>
-              </>
-            )}
-          </button>
-
-          <span className="text-[11px] font-bold bg-[#0A1931] text-sky-300 px-3 py-1 rounded-full">
-            {rows.length} Personil
-          </span>
-        </div>
+        <span className="text-[11px] font-bold bg-[#0A1931] text-sky-300 px-3 py-1 rounded-full self-start sm:self-auto">
+          {rows.length} Personil
+        </span>
       </div>
 
       {activeRow && (
@@ -661,7 +586,7 @@ export const ManagerPersonnelProgressChart: React.FC<
         </div>
       )}
 
-      <div onMouseLeave={() => setUserPaused(false)} className="space-y-2">
+      <div className="space-y-2">
         {rows.map((r, idx) => {
           const isSelected = idx === safeIdx;
           const widthPct = Math.max(0, Math.min(100, r.overall));
@@ -675,14 +600,8 @@ export const ManagerPersonnelProgressChart: React.FC<
           return (
             <div
               key={r.user_id}
-              onMouseEnter={() => {
-                setUserPaused(true);
-                setCursorIdx(idx);
-              }}
-              onClick={() => {
-                setUserPaused(true);
-                setCursorIdx(idx);
-              }}
+              onMouseEnter={() => setCursorIdx(idx)}
+              onClick={() => setCursorIdx(idx)}
               className={`p-2 rounded-xl transition-all duration-300 cursor-pointer ${
                 isSelected
                   ? "bg-sky-50/90 ring-1 ring-sky-300 translate-x-1"
@@ -717,15 +636,13 @@ export const ManagerPersonnelProgressChart: React.FC<
                   className={`relative h-full ${barColor} rounded-full overflow-hidden transition-all duration-500 ease-out`}
                   style={{ width: `${widthPct}%` }}
                 >
-                  {isLooping && !userPaused && (
-                    <div
-                      aria-hidden="true"
-                      className="bar-shimmer-track w-1/2 h-full bg-gradient-to-r from-transparent via-white/35 to-transparent"
-                      style={{
-                        animation: "barShimmerLeftToRight 2.4s linear infinite",
-                      }}
-                    />
-                  )}
+                  <div
+                    aria-hidden="true"
+                    className="bar-shimmer-track w-1/2 h-full bg-gradient-to-r from-transparent via-white/35 to-transparent"
+                    style={{
+                      animation: "barShimmerLeftToRight 2.2s linear infinite",
+                    }}
+                  />
                 </div>
               </div>
             </div>
