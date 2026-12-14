@@ -1,160 +1,204 @@
-import React, { useState } from "react";
-import { Plus } from "lucide-react";
-import type {
-  ProjectAssignment,
-  ProjectStatus,
-  UserProfile,
-} from "../types/tracker";
-import { StatusBadge } from "../components/common/StatusBadge";
-import { AssignPicModal } from "../components/manager/AssignPicModal";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { AuthProvider, useAuth } from "../context/AuthContext";
+import { api } from "../api/gasClient";
+import type { DashboardPayload, UserProfile } from "../types/tracker";
+import { LoginPage } from "../pages/LoginPage";
+import { SidebarLayout, type NavTab } from "../components/layout/SidebarLayout";
+import { DashboardPage } from "../pages/DashboardPage";
+import ProjectsPage from "../pages/ProjectsPage";
+import { DailyLogsPage } from "../pages/DailyLogsPage";
+import { TargetsKpiPage } from "../pages/TargetsKpiPage";
 
-interface ProjectsPageProps {
-  currentUser: UserProfile;
-  projects: ProjectAssignment[];
-  employees: UserProfile[];
-  usersMap: Record<string, UserProfile>;
-  subDivisiFilter: "ALL" | "SDT" | "STC";
-  onCreateProject: (payload: Record<string, unknown>) => Promise<void>;
-  onUpdateProject: (payload: Record<string, unknown>) => Promise<void>;
-}
+const EMPTY_DATA: DashboardPayload = {
+  users: [],
+  allEmployees: [],
+  projects: [],
+  logs: [],
+  targets: [],
+  alerts: {
+    overdueProjects: [],
+    blockedProjects: [],
+    blockedLogs: [],
+    idleEmployees: [],
+  },
+};
 
-export const ProjectsPage: React.FC<ProjectsPageProps> = ({
-  currentUser,
-  projects,
-  employees,
-  usersMap,
-  subDivisiFilter,
-  onCreateProject,
-  onUpdateProject,
-}) => {
-  const isManager = currentUser.role === "manager";
-  const [modalOpen, setModalOpen] = useState(false);
-
-  const visibleProjects = projects.filter((p) =>
-    subDivisiFilter === "ALL" ? true : p.sub_divisi === subDivisiFilter,
+const TrackerAppContent: React.FC = () => {
+  const { user, token, logout } = useAuth();
+  const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
+  const [subDivisiFilter, setSubDivisiFilter] = useState<"ALL" | "SDT" | "STC">(
+    "ALL",
   );
+  const [data, setData] = useState<DashboardPayload>(EMPTY_DATA);
+  const [loadingData, setLoadingData] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
-  const handleQuickStatus = async (
-    project: ProjectAssignment,
-    nextStatus: ProjectStatus,
-  ) => {
-    const nextProgress =
-      nextStatus === "Completed" ? 100 : project.progress_persen;
-    await onUpdateProject({
-      project_id: project.project_id,
-      status_projek: nextStatus,
-      progress_persen: nextProgress,
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(null), 3500);
+  };
+
+  const fetchAll = useCallback(async () => {
+    if (!token) return;
+    setLoadingData(true);
+    try {
+      const res = await api.getDashboardData(token);
+      if (!res.ok) {
+        if (res.message?.toLowerCase().includes("sesi")) {
+          logout();
+          return;
+        }
+        showToast(res.message || "Gagal memuat data.");
+        return;
+      }
+      if (res.data) {
+        setData(res.data);
+      }
+    } finally {
+      setLoadingData(false);
+    }
+  }, [token, logout]);
+
+  useEffect(() => {
+    if (token) {
+      fetchAll();
+    }
+  }, [token, fetchAll]);
+
+  const usersMap = useMemo(() => {
+    const map: Record<string, UserProfile> = {};
+    [...data.allEmployees, ...data.users].forEach((u) => {
+      map[u.user_id] = u;
     });
+    if (user) {
+      map[user.user_id] = user;
+    }
+    return map;
+  }, [data.allEmployees, data.users, user]);
+
+  if (!user || !token) {
+    return <LoginPage />;
+  }
+
+  const handleCreateProject = async (payload: Record<string, unknown>) => {
+    const res = await api.createProject(token, payload);
+    if (res.ok) {
+      showToast("Projek baru berhasil dibuat & PIC ditugaskan.");
+      await fetchAll();
+    } else {
+      showToast(res.message || "Gagal membuat projek.");
+    }
+  };
+
+  const handleUpdateProject = async (payload: Record<string, unknown>) => {
+    const res = await api.updateProject(token, payload);
+    if (res.ok) {
+      showToast("Status projek diperbarui.");
+      await fetchAll();
+    } else {
+      showToast(res.message || "Gagal memperbarui projek.");
+    }
+  };
+
+  const handleCreateLog = async (payload: Record<string, unknown>) => {
+    const res = await api.createLog(token, payload);
+    if (res.ok) {
+      showToast("Daily jobdesc log tersimpan.");
+      await fetchAll();
+    } else {
+      showToast(res.message || "Gagal menyimpan log.");
+    }
+  };
+
+  const handleCreateTarget = async (payload: Record<string, unknown>) => {
+    const res = await api.createTarget(token, payload);
+    if (res.ok) {
+      showToast("Target KPI berhasil ditambahkan.");
+      await fetchAll();
+    } else {
+      showToast(res.message || "Gagal menambahkan target.");
+    }
+  };
+
+  const handleUpdateRealization = async (
+    target_id: string,
+    realisasi_angka: number,
+  ) => {
+    const res = await api.updateTargetRealization(token, {
+      target_id,
+      realisasi_angka,
+    });
+    if (res.ok) {
+      showToast("Realisasi KPI diperbarui.");
+      await fetchAll();
+    } else {
+      showToast(res.message || "Gagal memperbarui realisasi.");
+    }
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-900">
-            {isManager
-              ? "Manajemen Projek & Penunjukan PIC"
-              : "Daftar Projek & Tugas Saya"}
-          </h2>
-          <p className="text-sm text-slate-500">
-            Pantau progres, deadline, dan status penyelesaian tugas divisi.
-          </p>
-        </div>
+    <SidebarLayout
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      subDivisiFilter={subDivisiFilter}
+      onChangeSubDivisi={setSubDivisiFilter}
+      onRefresh={fetchAll}
+      loadingData={loadingData}
+      toast={toast}
+    >
+      {activeTab === "dashboard" && (
+        <DashboardPage
+          currentUser={user}
+          data={data}
+          subDivisiFilter={subDivisiFilter}
+          usersMap={usersMap}
+        />
+      )}
 
-        {isManager && (
-          <button
-            onClick={() => setModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-medium hover:bg-slate-800"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Buat Projek & Tunjuk PIC</span>
-          </button>
-        )}
-      </div>
+      {activeTab === "projects" && (
+        <ProjectsPage
+          currentUser={user}
+          projects={data.projects}
+          employees={data.allEmployees}
+          usersMap={usersMap}
+          subDivisiFilter={subDivisiFilter}
+          onCreateProject={handleCreateProject}
+          onUpdateProject={handleUpdateProject}
+        />
+      )}
 
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse text-sm">
-            <thead>
-              <tr className="bg-slate-100 text-slate-700 text-xs uppercase border-b border-slate-200">
-                <th className="py-3 px-4">Projek</th>
-                <th className="py-3 px-4">Divisi</th>
-                <th className="py-3 px-4">PIC</th>
-                <th className="py-3 px-4">Deadline</th>
-                <th className="py-3 px-4">Progres</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">Update Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {visibleProjects.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="py-6 text-center text-slate-500">
-                    Tidak ada projek yang ditampilkan.
-                  </td>
-                </tr>
-              ) : (
-                visibleProjects.map((p) => (
-                  <tr key={p.project_id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-4">
-                      <p className="font-semibold text-slate-900">
-                        {p.judul_projek}
-                      </p>
-                      {p.catatan_manager && (
-                        <p className="text-xs text-amber-700 mt-0.5">
-                          Catatan: {p.catatan_manager}
-                        </p>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-xs font-semibold">
-                      {p.sub_divisi}
-                    </td>
-                    <td className="py-3 px-4 text-xs">
-                      {usersMap[p.pic_user_id]?.nama || p.pic_user_id}
-                    </td>
-                    <td className="py-3 px-4 text-xs">{p.deadline}</td>
-                    <td className="py-3 px-4 text-xs font-semibold">
-                      {p.progress_persen}%
-                    </td>
-                    <td className="py-3 px-4">
-                      <StatusBadge status={p.status_projek} />
-                    </td>
-                    <td className="py-3 px-4">
-                      <select
-                        value={p.status_projek}
-                        onChange={(e) =>
-                          handleQuickStatus(p, e.target.value as ProjectStatus)
-                        }
-                        className="text-xs border border-slate-300 rounded-md px-2 py-1.5 bg-white"
-                      >
-                        <option value="Open">Open</option>
-                        <option value="In Progress">In Progress</option>
-                        <option value="Blocked">Blocked</option>
-                        <option value="Waiting Review">Waiting Review</option>
-                        {isManager && (
-                          <option value="Revision">Revision</option>
-                        )}
-                        {isManager && (
-                          <option value="Completed">Completed</option>
-                        )}
-                      </select>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {activeTab === "logs" && (
+        <DailyLogsPage
+          currentUser={user}
+          logs={data.logs}
+          projects={data.projects}
+          usersMap={usersMap}
+          subDivisiFilter={subDivisiFilter}
+          onCreateLog={handleCreateLog}
+        />
+      )}
 
-      <AssignPicModal
-        open={modalOpen}
-        onClose={() => setModalOpen(false)}
-        employees={employees}
-        onSubmit={async (payload) => {
-          await onCreateProject(payload);
-        }}
-      />
-    </div>
+      {activeTab === "targets" && (
+        <TargetsKpiPage
+          currentUser={user}
+          targets={data.targets}
+          employees={data.allEmployees}
+          usersMap={usersMap}
+          subDivisiFilter={subDivisiFilter}
+          onCreateTarget={handleCreateTarget}
+          onUpdateRealization={handleUpdateRealization}
+        />
+      )}
+    </SidebarLayout>
   );
 };
+
+export function App() {
+  return (
+    <AuthProvider>
+      <TrackerAppContent />
+    </AuthProvider>
+  );
+}
+
+export default App;

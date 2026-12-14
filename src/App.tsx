@@ -1,13 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw } from "lucide-react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { api } from "./api/gasClient";
 import type { DashboardPayload, UserProfile } from "./types/tracker";
 import { LoginPage } from "./pages/LoginPage";
 import { SidebarLayout, type NavTab } from "./components/layout/SidebarLayout";
 import { DashboardPage } from "./pages/DashboardPage";
-import { ProjectsPage } from "./pages/ProjectsPage";
-import { DailyLogsPage } from "./pages/DailyLogsPage";
+import ProjectsPage from "./pages/ProjectsPage";
+import DailyLogsPage from "./pages/DailyLogsPage";
 import { TargetsKpiPage } from "./pages/TargetsKpiPage";
 
 const EMPTY_DATA: DashboardPayload = {
@@ -143,25 +142,10 @@ const TrackerAppContent: React.FC = () => {
       onSelectTab={setActiveTab}
       subDivisiFilter={subDivisiFilter}
       onChangeSubDivisi={setSubDivisiFilter}
+      onRefresh={fetchAll}
+      loadingData={loadingData}
+      toast={toast}
     >
-      <div className="flex items-center justify-end mb-4 gap-3">
-        {toast && (
-          <div className="px-3.5 py-1.5 rounded-lg bg-slate-900 text-amber-300 text-xs font-medium shadow">
-            {toast}
-          </div>
-        )}
-        <button
-          onClick={fetchAll}
-          disabled={loadingData}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50"
-        >
-          <RefreshCw
-            className={`w-3.5 h-3.5 ${loadingData ? "animate-spin" : ""}`}
-          />
-          <span>{loadingData ? "Sinkronisasi..." : "Refresh Data"}</span>
-        </button>
-      </div>
-
       {activeTab === "dashboard" && (
         <DashboardPage
           currentUser={user}
