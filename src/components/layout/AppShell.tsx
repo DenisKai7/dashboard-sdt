@@ -6,6 +6,7 @@ import {
   Target,
   Menu,
   X,
+  LogOut,
 } from "lucide-react";
 import type { SubDivisi, UserProfile } from "../../types/tracker";
 
@@ -15,6 +16,7 @@ interface AppShellProps {
   activeTab: NavTab;
   onSelectTab: (tab: NavTab) => void;
   currentUser: UserProfile;
+  onLogout: () => void;
   subDivisiFilter: SubDivisi;
   onChangeSubDivisi: (div: SubDivisi) => void;
   children: React.ReactNode;
@@ -24,6 +26,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   activeTab,
   onSelectTab,
   currentUser,
+  onLogout,
   subDivisiFilter,
   onChangeSubDivisi,
   children,
@@ -60,7 +63,6 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   return (
     <div className="min-h-screen w-full overflow-x-hidden bg-[#F1F5F9] text-slate-900 flex flex-col">
-      {/* Top Navbar */}
       <header className="sticky top-0 z-30 h-16 bg-[#0A1931] text-white border-b border-white/10 px-4 lg:px-6 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -81,15 +83,12 @@ export const AppShell: React.FC<AppShellProps> = ({
               MONITORING SDT & STC — 2026
             </p>
             <p className="text-[11px] text-sky-300 truncate">
-              {currentUser.nama} • {currentUser.jabatan}
+              {currentUser.nama} • {currentUser.role.toUpperCase()}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <span className="hidden sm:inline text-xs text-slate-300 font-medium">
-            Sub-Divisi:
-          </span>
           <select
             value={subDivisiFilter}
             onChange={(e) => onChangeSubDivisi(e.target.value as SubDivisi)}
@@ -99,12 +98,20 @@ export const AppShell: React.FC<AppShellProps> = ({
             <option value="SDT">SDT</option>
             <option value="STC">STC</option>
           </select>
+
+          <button
+            type="button"
+            onClick={onLogout}
+            className="inline-flex items-center gap-1.5 text-xs font-bold bg-white/10 hover:bg-red-600 text-white px-3 py-1.5 rounded-xl transition cursor-pointer"
+            title="Keluar"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Keluar</span>
+          </button>
         </div>
       </header>
 
-      {/* Main Layout Body */}
       <div className="flex-1 w-full max-w-[1440px] mx-auto flex min-w-0">
-        {/* Desktop Sidebar */}
         <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:shrink-0 bg-white border-r border-slate-200 p-4 space-y-1.5">
           {navItems.map((item) => {
             const active = activeTab === item.id;
@@ -126,7 +133,6 @@ export const AppShell: React.FC<AppShellProps> = ({
           })}
         </aside>
 
-        {/* Mobile Drawer Sidebar */}
         {mobileMenuOpen && (
           <div className="fixed inset-0 z-40 lg:hidden flex">
             <div
@@ -156,7 +162,6 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
         )}
 
-        {/* Content Area */}
         <main className="flex-1 min-w-0 p-4 sm:p-6 overflow-x-hidden">
           {children}
         </main>

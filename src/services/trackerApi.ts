@@ -8,6 +8,16 @@ import type {
 
 const API_BASE_URL = import.meta.env.VITE_GAS_API_URL || "";
 
+async function sha256Hex(plainText: string): Promise<string> {
+  const buf = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(plainText),
+  );
+  return Array.from(new Uint8Array(buf))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 async function callApi<T>(
   action: string,
   payload?: Record<string, unknown>,
@@ -155,6 +165,9 @@ export const FALLBACK_USERS: UserProfile[] = [
     is_active: true,
   },
 ];
+
+const FALLBACK_DEFAULT_HASH =
+  "529995b0c74fc987933b37cfb0a677865cbf5bd1fbf2010cafddfb4c8ec463be";
 
 export const FALLBACK_PROJECTS: ProjectAssignment[] = [
   {
@@ -487,6 +500,23 @@ export const FALLBACK_TARGETS_KPI: TargetKpiItem[] = [
     catatan: "Update katalog digital selesai",
   },
 ];
+
+export async function loginUserApi(
+  email: string,
+  password: string,
+): Promise<UserProfile> {
+  const passwordHash = await sha256Hex(password);
+  if (!API_BASE_URL) {
+    const found = FALLBACK_USERS.find(
+      (u) => u.email.toLowerCase() === email.toLowerCase() && u.is_active,
+    );
+    if (!found || passwordHash !== FALLBACK_DEFAULT_HASH) {
+      throw new Error("Email atau password salah.");
+    }
+    return found;
+  }
+  return callApi<UserProfile>("login", { email, password_hash: passwordHash });
+}
 
 export async function fetchDashboardData(): Promise<DashboardPayload> {
   if (!API_BASE_URL) {

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { AppShell, type NavTab } from "./components/layout/AppShell";
+import { LoginPage } from "./pages/LoginPage";
 import { ProjectsPage } from "./pages/ProjectsPage";
 import { DailyLogsPage } from "./pages/DailyLogsPage";
 import { StatusBadge } from "./components/common/StatusBadge";
@@ -8,6 +9,7 @@ import {
   createProjectApi,
   FALLBACK_USERS,
   fetchDashboardData,
+  loginUserApi,
   updateProjectApi,
 } from "./services/trackerApi";
 import type {
@@ -18,18 +20,30 @@ import type {
   UserProfile,
 } from "./types/tracker";
 
+const SESSION_STORAGE_KEY = "sdt_stc_auth_user_2026";
+
 export const App: React.FC = () => {
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(() => {
+    try {
+      const saved = localStorage.getItem(SESSION_STORAGE_KEY);
+      return saved ? (JSON.parse(saved) as UserProfile) : null;
+    } catch {
+      return null;
+    }
+  });
+
   const [activeTab, setActiveTab] = useState<NavTab>("projects");
   const [subDivisiFilter, setSubDivisiFilter] = useState<SubDivisi>("ALL");
   const [users, setUsers] = useState<UserProfile[]>(FALLBACK_USERS);
-  const [currentUserId, setCurrentUserId] = useState<string>("USR-001");
   const [projects, setProjects] = useState<ProjectAssignment[]>([]);
   const [dailyLogs, setDailyLogs] = useState<DailyLogEntry[]>([]);
   const [targetsKpi, setTargetsKpi] = useState<TargetKpiItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    if (!currentUser) return;
     let mounted = true;
+    setLoading(true);
     (async () => {
       try {
         const data = await fetchDashboardData();
@@ -45,7 +59,18 @@ export const App: React.FC = () => {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [currentUser]);
+
+  const handleLogin = async (email: string, password: string) => {
+    const loggedInUser = await loginUserApi(email, password);
+    setCurrentUser(loggedInUser);
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(loggedInUser));
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+  };
 
   const usersMap = useMemo(() => {
     const map: Record<string, UserProfile> = {};
@@ -53,12 +78,14 @@ export const App: React.FC = () => {
     return map;
   }, [users]);
 
-  const currentUser = usersMap[currentUserId] || users[0];
-
   const employees = useMemo(
     () => users.filter((u) => u.is_active && u.role === "karyawan"),
     [users],
   );
+
+  if (!currentUser) {
+    return <LoginPage onLogin={handleLogin} />;
+  }
 
   const handleCreateProject = async (payload: Record<string, unknown>) => {
     const created = await createProjectApi({
@@ -105,26 +132,10 @@ export const App: React.FC = () => {
       activeTab={activeTab}
       onSelectTab={setActiveTab}
       currentUser={currentUser}
+      onLogout={handleLogout}
       subDivisiFilter={subDivisiFilter}
       onChangeSubDivisi={setSubDivisiFilter}
     >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 bg-white border border-slate-200/80 rounded-xl px-4 py-2.5 text-xs">
-        <span className="text-slate-600 font-medium">
-          Simulasi Pengguna Aktif:
-        </span>
-        <select
-          value={currentUserId}
-          onChange={(e) => setCurrentUserId(e.target.value)}
-          className="border border-slate-300 rounded-lg px-2.5 py-1 bg-white font-bold text-[#0D2B6B]"
-        >
-          {users.map((u) => (
-            <option key={u.user_id} value={u.user_id}>
-              {u.nama} ({u.role.toUpperCase()} • {u.sub_divisi})
-            </option>
-          ))}
-        </select>
-      </div>
-
       {loading ? (
         <div className="bg-white border border-slate-200 rounded-2xl p-8 text-center text-sm text-slate-600">
           Memuat data monitoring SDT & STC...
