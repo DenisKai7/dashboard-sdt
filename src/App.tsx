@@ -5,6 +5,10 @@ import { ProjectsPage } from "./pages/ProjectsPage";
 import { DailyLogsPage } from "./pages/DailyLogsPage";
 import { StatusBadge } from "./components/common/StatusBadge";
 import {
+  AnnualKpiPerformanceChart,
+  ManagerPersonnelProgressChart,
+} from "./components/charts/KpiPerformanceCharts";
+import {
   createDailyLogApi,
   createProjectApi,
   FALLBACK_USERS,
@@ -32,7 +36,7 @@ export const App: React.FC = () => {
     }
   });
 
-  const [activeTab, setActiveTab] = useState<NavTab>("projects");
+  const [activeTab, setActiveTab] = useState<NavTab>("dashboard");
   const [subDivisiFilter, setSubDivisiFilter] = useState<SubDivisi>("ALL");
   const [users, setUsers] = useState<UserProfile[]>(FALLBACK_USERS);
   const [projects, setProjects] = useState<ProjectAssignment[]>([]);
@@ -61,17 +65,6 @@ export const App: React.FC = () => {
     };
   }, [currentUser]);
 
-  const handleLogin = async (email: string, password: string) => {
-    const loggedInUser = await loginUserApi(email, password);
-    setCurrentUser(loggedInUser);
-    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(loggedInUser));
-  };
-
-  const handleLogout = () => {
-    setCurrentUser(null);
-    localStorage.removeItem(SESSION_STORAGE_KEY);
-  };
-
   const usersMap = useMemo(() => {
     const map: Record<string, UserProfile> = {};
     for (const u of users) map[u.user_id] = u;
@@ -82,6 +75,43 @@ export const App: React.FC = () => {
     () => users.filter((u) => u.is_active && u.role === "karyawan"),
     [users],
   );
+
+  const filteredProjects = useMemo(
+    () =>
+      subDivisiFilter === "ALL"
+        ? projects
+        : projects.filter((p) => p.sub_divisi === subDivisiFilter),
+    [projects, subDivisiFilter],
+  );
+
+  const filteredLogs = useMemo(
+    () =>
+      dailyLogs.filter((l) => {
+        if (subDivisiFilter === "ALL") return true;
+        return usersMap[l.user_id]?.sub_divisi === subDivisiFilter;
+      }),
+    [dailyLogs, usersMap, subDivisiFilter],
+  );
+
+  const filteredKpi = useMemo(
+    () =>
+      targetsKpi.filter((t) => {
+        if (subDivisiFilter === "ALL") return true;
+        return usersMap[t.user_id]?.sub_divisi === subDivisiFilter;
+      }),
+    [targetsKpi, usersMap, subDivisiFilter],
+  );
+
+  const handleLogin = async (email: string, password: string) => {
+    const loggedInUser = await loginUserApi(email, password);
+    setCurrentUser(loggedInUser);
+    localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(loggedInUser));
+  };
+
+  const handleLogout = () => {
+    setCurrentUser(null);
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+  };
 
   if (!currentUser) {
     return <LoginPage onLogin={handleLogin} />;
@@ -109,23 +139,6 @@ export const App: React.FC = () => {
     const created = await createDailyLogApi(payload);
     setDailyLogs((prev) => [created, ...prev]);
   };
-
-  const filteredProjects = useMemo(
-    () =>
-      subDivisiFilter === "ALL"
-        ? projects
-        : projects.filter((p) => p.sub_divisi === subDivisiFilter),
-    [projects, subDivisiFilter],
-  );
-
-  const filteredKpi = useMemo(
-    () =>
-      targetsKpi.filter((t) => {
-        if (subDivisiFilter === "ALL") return true;
-        return usersMap[t.user_id]?.sub_divisi === subDivisiFilter;
-      }),
-    [targetsKpi, usersMap, subDivisiFilter],
-  );
 
   return (
     <AppShell
@@ -160,54 +173,75 @@ export const App: React.FC = () => {
           onCreateLog={handleCreateLog}
         />
       ) : activeTab === "kpi" ? (
-        <div className="w-full min-w-0 bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
-          <div>
-            <h2 className="text-xl font-extrabold text-[#0D2B6B]">
-              Target & Realisasi KPI Bulanan
-            </h2>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Sinkron dengan tab <code>Targets_KPI</code> pada database
-              spreadsheet.
-            </p>
-          </div>
-          <div className="overflow-x-auto rounded-xl border border-slate-200/80">
-            <table className="w-full text-left border-collapse text-sm min-w-[700px]">
-              <thead>
-                <tr className="bg-[#0A1931] text-white text-xs uppercase tracking-wider">
-                  <th className="py-3 px-4">Periode</th>
-                  <th className="py-3 px-4">Personil</th>
-                  <th className="py-3 px-4">Indikator KPI</th>
-                  <th className="py-3 px-4">Target</th>
-                  <th className="py-3 px-4">Realisasi</th>
-                  <th className="py-3 px-4">Capaian</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredKpi.map((item) => (
-                  <tr key={item.target_id} className="hover:bg-sky-50/40">
-                    <td className="py-3 px-4 text-xs font-semibold">
-                      {item.periode}
-                    </td>
-                    <td className="py-3 px-4 text-xs font-bold text-[#0D2B6B]">
-                      {usersMap[item.user_id]?.nama || item.user_id}
-                    </td>
-                    <td className="py-3 px-4 text-xs text-slate-800">
-                      {item.indikator_kpi}
-                    </td>
-                    <td className="py-3 px-4 text-xs font-semibold">
-                      {item.target_angka.toLocaleString("id-ID")} {item.satuan}
-                    </td>
-                    <td className="py-3 px-4 text-xs font-semibold">
-                      {item.realisasi_angka.toLocaleString("id-ID")}{" "}
-                      {item.satuan}
-                    </td>
-                    <td className="py-3 px-4 text-xs font-extrabold text-[#0D2B6B]">
-                      {item.capaian_persen.toFixed(1)}%
-                    </td>
+        <div className="w-full min-w-0 space-y-6">
+          <AnnualKpiPerformanceChart subDivisiFilter={subDivisiFilter} />
+
+          {currentUser.role === "manager" && (
+            <ManagerPersonnelProgressChart
+              users={users}
+              projects={projects}
+              dailyLogs={dailyLogs}
+              targetsKpi={targetsKpi}
+              subDivisiFilter={subDivisiFilter}
+            />
+          )}
+
+          <div className="w-full min-w-0 bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+            <div>
+              <h2 className="text-xl font-extrabold text-[#0D2B6B]">
+                Target & Realisasi KPI Bulanan
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Sinkron dengan tab <code>Targets_KPI</code> pada database
+                spreadsheet.
+              </p>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-slate-200/80">
+              <table className="w-full text-left border-collapse text-sm min-w-[700px]">
+                <thead>
+                  <tr className="bg-[#0A1931] text-white text-xs uppercase tracking-wider">
+                    <th className="py-3 px-4">Periode</th>
+                    <th className="py-3 px-4">Personil</th>
+                    <th className="py-3 px-4">Indikator KPI</th>
+                    <th className="py-3 px-4">Target</th>
+                    <th className="py-3 px-4">Realisasi</th>
+                    <th className="py-3 px-4">Capaian</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredKpi.map((item) => {
+                    const computedCapaian =
+                      item.target_angka > 0
+                        ? (item.realisasi_angka / item.target_angka) * 100
+                        : item.capaian_persen;
+                    return (
+                      <tr key={item.target_id} className="hover:bg-sky-50/40">
+                        <td className="py-3 px-4 text-xs font-semibold">
+                          {item.periode}
+                        </td>
+                        <td className="py-3 px-4 text-xs font-bold text-[#0D2B6B]">
+                          {usersMap[item.user_id]?.nama || item.user_id}
+                        </td>
+                        <td className="py-3 px-4 text-xs text-slate-800">
+                          {item.indikator_kpi}
+                        </td>
+                        <td className="py-3 px-4 text-xs font-semibold">
+                          {item.target_angka.toLocaleString("id-ID")}{" "}
+                          {item.satuan}
+                        </td>
+                        <td className="py-3 px-4 text-xs font-semibold">
+                          {item.realisasi_angka.toLocaleString("id-ID")}{" "}
+                          {item.satuan}
+                        </td>
+                        <td className="py-3 px-4 text-xs font-extrabold text-[#0D2B6B]">
+                          {computedCapaian.toFixed(1)}%
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       ) : (
@@ -249,10 +283,22 @@ export const App: React.FC = () => {
                 Total Log Harian
               </p>
               <p className="text-2xl font-extrabold text-sky-700 mt-1">
-                {dailyLogs.length}
+                {filteredLogs.length}
               </p>
             </div>
           </div>
+
+          <AnnualKpiPerformanceChart subDivisiFilter={subDivisiFilter} />
+
+          {currentUser.role === "manager" && (
+            <ManagerPersonnelProgressChart
+              users={users}
+              projects={projects}
+              dailyLogs={dailyLogs}
+              targetsKpi={targetsKpi}
+              subDivisiFilter={subDivisiFilter}
+            />
+          )}
 
           <div className="bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs space-y-3">
             <h3 className="font-bold text-[#0D2B6B] text-base">
