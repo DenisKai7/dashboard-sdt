@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { TrendingUp, Users, Eye, RotateCcw } from "lucide-react";
+import { TrendingUp, Users, Eye, Play, Pause } from "lucide-react";
 import type {
   DailyLogEntry,
   ProjectAssignment,
@@ -62,13 +62,17 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
 }) => {
   const series = BASE_SERIES[subDivisiFilter] || BASE_SERIES.ALL;
   const [selectedMetric, setSelectedMetric] = useState<MetricKey>("all");
-  const [activeMonthIdx, setActiveMonthIdx] = useState<number | null>(null);
-  const [animated, setAnimated] = useState(false);
+  const [activeMonthIdx, setActiveMonthIdx] = useState<number>(0);
+  const [isLooping, setIsLooping] = useState<boolean>(true);
+  const [userPaused, setUserPaused] = useState<boolean>(false);
 
   useEffect(() => {
-    const timer = requestAnimationFrame(() => setAnimated(true));
-    return () => cancelAnimationFrame(timer);
-  }, []);
+    if (!isLooping || userPaused) return;
+    const interval = setInterval(() => {
+      setActiveMonthIdx((prev) => (prev + 1) % MONTHS.length);
+    }, 950);
+    return () => clearInterval(interval);
+  }, [isLooping, userPaused]);
 
   const svgW = 760;
   const svgH = 240;
@@ -89,15 +93,11 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
 
   const toPoints = (vals: number[]) =>
     vals
-      .map((v, idx) => {
-        const displayVal = animated ? v : 45;
-        return `${getX(idx).toFixed(1)},${getY(displayVal).toFixed(1)}`;
-      })
+      .map((v, idx) => `${getX(idx).toFixed(1)},${getY(v).toFixed(1)}`)
       .join(" ");
 
   const target100Y = getY(100);
-  const focusedIdx = activeMonthIdx ?? MONTHS.length - 1;
-  const focusedX = getX(focusedIdx);
+  const focusedX = getX(activeMonthIdx);
 
   const showOps = selectedMetric === "all" || selectedMetric === "ops";
   const showSales = selectedMetric === "all" || selectedMetric === "sales";
@@ -105,6 +105,20 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
 
   return (
     <div className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+      <style>{`
+        @keyframes kpiSweepLeftToRight {
+          0% { transform: translateX(-100%); }
+          100% { transform: translateX(200%); }
+        }
+        @keyframes pulseRing {
+          0% { r: 4; opacity: 0.75; }
+          100% { r: 11; opacity: 0; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .kpi-sweep-bar, .kpi-pulse-ring { animation: none !important; }
+        }
+      `}</style>
+
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
@@ -114,12 +128,37 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
             </h3>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Arahkan kursor atau klik bulan pada grafik untuk melihat detail
-            capaian.
+            Penunjuk berjalan otomatis kiri ke kanan; arahkan kursor atau klik
+            bulan untuk menjeda.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setUserPaused(false);
+              setIsLooping((v) => !v);
+            }}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+              isLooping && !userPaused
+                ? "bg-sky-600 text-white hover:bg-sky-700"
+                : "bg-slate-200 text-slate-800 hover:bg-slate-300"
+            }`}
+          >
+            {isLooping && !userPaused ? (
+              <>
+                <Pause className="w-3 h-3" />
+                <span>Jeda</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-3 h-3" />
+                <span>Jalan</span>
+              </>
+            )}
+          </button>
+
           {(
             [
               { key: "all", label: "Semua" },
@@ -149,35 +188,58 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
 
       {/* Info Card Bulan Aktif */}
       <div className="rounded-xl bg-[#F8FAFC] border border-slate-200/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-extrabold text-[#0D2B6B]">
-          Periode {MONTHS[focusedIdx]} 2026
-        </span>
+        <div className="flex items-center gap-2">
+          <span
+            className={`w-2 h-2 rounded-full ${
+              isLooping && !userPaused
+                ? "bg-emerald-500 animate-ping"
+                : "bg-amber-500"
+            }`}
+          />
+          <span className="font-extrabold text-[#0D2B6B]">
+            Periode {MONTHS[activeMonthIdx]} 2026
+          </span>
+        </div>
+
         <div className="flex flex-wrap items-center gap-3 font-semibold">
           {showOps && (
             <span className="inline-flex items-center gap-1.5 text-[#0D2B6B]">
               <span className="w-2.5 h-2.5 rounded-full bg-[#0D2B6B]" />
-              Patrol & Call Site: <strong>{series.ops[focusedIdx]}%</strong>
+              Patrol & Call Site: <strong>{series.ops[activeMonthIdx]}%</strong>
             </span>
           )}
           {showSales && (
             <span className="inline-flex items-center gap-1.5 text-sky-700">
               <span className="w-2.5 h-2.5 rounded-full bg-sky-600" />
-              Tele Sales: <strong>{series.sales[focusedIdx]}%</strong>
+              Tele Sales: <strong>{series.sales[activeMonthIdx]}%</strong>
             </span>
           )}
           {showDiklat && (
             <span className="inline-flex items-center gap-1.5 text-teal-700">
               <span className="w-2.5 h-2.5 rounded-full bg-teal-600" />
-              Diklat & BNSP: <strong>{series.diklat[focusedIdx]}%</strong>
+              Diklat & BNSP: <strong>{series.diklat[activeMonthIdx]}%</strong>
             </span>
           )}
         </div>
       </div>
 
-      <div className="w-full overflow-x-auto">
+      <div className="relative w-full overflow-x-auto rounded-xl">
+        {/* Efek Kilau Berjalan Kiri ke Kanan di Atas Area Plot */}
+        {isLooping && !userPaused && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-4 left-11 right-5 overflow-hidden z-10"
+          >
+            <div
+              className="kpi-sweep-bar w-1/3 h-full bg-gradient-to-r from-transparent via-sky-300/15 to-transparent"
+              style={{ animation: "kpiSweepLeftToRight 3.6s linear infinite" }}
+            />
+          </div>
+        )}
+
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
-          onMouseLeave={() => setActiveMonthIdx(null)}
+          onMouseLeave={() => setUserPaused(false)}
           className="w-full min-w-[540px] h-auto select-none"
           role="img"
           aria-label="Grafik Performance Pencapaian Tahunan KPI Utama"
@@ -227,16 +289,16 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
             Target 100%
           </text>
 
-          {/* Garis Penunjuk Vertikal Interaktif */}
+          {/* Garis Penunjuk Vertikal Berjalan */}
           <line
             x1={focusedX}
             y1={padT}
             x2={focusedX}
             y2={padT + plotH}
             stroke="#0284C7"
-            strokeWidth="1.4"
+            strokeWidth="1.6"
             strokeDasharray="4 3"
-            className="transition-all duration-300 ease-out"
+            className="transition-all duration-500 ease-out"
           />
 
           {showOps && (
@@ -247,7 +309,6 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
               strokeLinejoin="round"
               strokeLinecap="round"
               points={toPoints(series.ops)}
-              className="transition-all duration-700 ease-out"
             />
           )}
           {showSales && (
@@ -258,7 +319,6 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
               strokeLinejoin="round"
               strokeLinecap="round"
               points={toPoints(series.sales)}
-              className="transition-all duration-700 ease-out"
             />
           )}
           {showDiklat && (
@@ -269,21 +329,19 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
               strokeLinejoin="round"
               strokeLinecap="round"
               points={toPoints(series.diklat)}
-              className="transition-all duration-700 ease-out"
             />
           )}
 
           {MONTHS.map((m, idx) => {
             const x = getX(idx);
-            const isFocus = idx === focusedIdx;
-            const yOps = getY(animated ? series.ops[idx] : 45);
-            const ySales = getY(animated ? series.sales[idx] : 45);
-            const yDiklat = getY(animated ? series.diklat[idx] : 45);
+            const isFocus = idx === activeMonthIdx;
+            const yOps = getY(series.ops[idx]);
+            const ySales = getY(series.sales[idx]);
+            const yDiklat = getY(series.diklat[idx]);
             const colWidth = plotW / MONTHS.length;
 
             return (
               <g key={m}>
-                {/* Area sentuh/hover transparan per bulan */}
                 <rect
                   x={x - colWidth / 2}
                   y={padT}
@@ -291,42 +349,95 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
                   height={plotH + 20}
                   fill="transparent"
                   className="cursor-pointer"
-                  onMouseEnter={() => setActiveMonthIdx(idx)}
-                  onClick={() => setActiveMonthIdx(idx)}
+                  onMouseEnter={() => {
+                    setUserPaused(true);
+                    setActiveMonthIdx(idx);
+                  }}
+                  onClick={() => {
+                    setUserPaused(true);
+                    setActiveMonthIdx(idx);
+                  }}
                 />
 
                 {showOps && (
-                  <circle
-                    cx={x}
-                    cy={yOps}
-                    r={isFocus ? 5.5 : 3.5}
-                    fill="#0D2B6B"
-                    stroke="#FFFFFF"
-                    strokeWidth={isFocus ? 1.8 : 0}
-                    className="transition-all duration-300 ease-out pointer-events-none"
-                  />
+                  <>
+                    {isFocus && (
+                      <circle
+                        cx={x}
+                        cy={yOps}
+                        fill="none"
+                        stroke="#0D2B6B"
+                        strokeWidth="1.5"
+                        className="kpi-pulse-ring pointer-events-none"
+                        style={{
+                          animation: "pulseRing 1.2s ease-out infinite",
+                        }}
+                      />
+                    )}
+                    <circle
+                      cx={x}
+                      cy={yOps}
+                      r={isFocus ? 5.5 : 3.5}
+                      fill="#0D2B6B"
+                      stroke="#FFFFFF"
+                      strokeWidth={isFocus ? 1.8 : 0}
+                      className="transition-all duration-300 pointer-events-none"
+                    />
+                  </>
                 )}
+
                 {showSales && (
-                  <circle
-                    cx={x}
-                    cy={ySales}
-                    r={isFocus ? 5.5 : 3.5}
-                    fill="#0284C7"
-                    stroke="#FFFFFF"
-                    strokeWidth={isFocus ? 1.8 : 0}
-                    className="transition-all duration-300 ease-out pointer-events-none"
-                  />
+                  <>
+                    {isFocus && (
+                      <circle
+                        cx={x}
+                        cy={ySales}
+                        fill="none"
+                        stroke="#0284C7"
+                        strokeWidth="1.5"
+                        className="kpi-pulse-ring pointer-events-none"
+                        style={{
+                          animation: "pulseRing 1.2s ease-out infinite",
+                        }}
+                      />
+                    )}
+                    <circle
+                      cx={x}
+                      cy={ySales}
+                      r={isFocus ? 5.5 : 3.5}
+                      fill="#0284C7"
+                      stroke="#FFFFFF"
+                      strokeWidth={isFocus ? 1.8 : 0}
+                      className="transition-all duration-300 pointer-events-none"
+                    />
+                  </>
                 )}
+
                 {showDiklat && (
-                  <circle
-                    cx={x}
-                    cy={yDiklat}
-                    r={isFocus ? 5.5 : 3.5}
-                    fill="#0F766E"
-                    stroke="#FFFFFF"
-                    strokeWidth={isFocus ? 1.8 : 0}
-                    className="transition-all duration-300 ease-out pointer-events-none"
-                  />
+                  <>
+                    {isFocus && (
+                      <circle
+                        cx={x}
+                        cy={yDiklat}
+                        fill="none"
+                        stroke="#0F766E"
+                        strokeWidth="1.5"
+                        className="kpi-pulse-ring pointer-events-none"
+                        style={{
+                          animation: "pulseRing 1.2s ease-out infinite",
+                        }}
+                      />
+                    )}
+                    <circle
+                      cx={x}
+                      cy={yDiklat}
+                      r={isFocus ? 5.5 : 3.5}
+                      fill="#0F766E"
+                      stroke="#FFFFFF"
+                      strokeWidth={isFocus ? 1.8 : 0}
+                      className="transition-all duration-300 pointer-events-none"
+                    />
+                  </>
                 )}
 
                 <text
@@ -352,13 +463,9 @@ export const AnnualKpiPerformanceChart: React.FC<AnnualKpiChartProps> = ({
 export const ManagerPersonnelProgressChart: React.FC<
   PersonnelProgressChartProps
 > = ({ users, projects, dailyLogs, targetsKpi, subDivisiFilter }) => {
-  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
-  const [barsReady, setBarsReady] = useState(false);
-
-  useEffect(() => {
-    const t = requestAnimationFrame(() => setBarsReady(true));
-    return () => cancelAnimationFrame(t);
-  }, []);
+  const [cursorIdx, setCursorIdx] = useState<number>(0);
+  const [isLooping, setIsLooping] = useState<boolean>(true);
+  const [userPaused, setUserPaused] = useState<boolean>(false);
 
   const rows = useMemo(() => {
     const activeUsers = users.filter((u) => {
@@ -437,11 +544,29 @@ export const ManagerPersonnelProgressChart: React.FC<
       .sort((a, b) => b.overall - a.overall);
   }, [users, projects, dailyLogs, targetsKpi, subDivisiFilter]);
 
-  const activeRow =
-    rows.find((r) => r.user_id === selectedUserId) || rows[0] || null;
+  useEffect(() => {
+    if (!isLooping || userPaused || rows.length === 0) return;
+    const interval = setInterval(() => {
+      setCursorIdx((prev) => (prev + 1) % rows.length);
+    }, 1100);
+    return () => clearInterval(interval);
+  }, [isLooping, userPaused, rows.length]);
+
+  const safeIdx = rows.length > 0 ? cursorIdx % rows.length : 0;
+  const activeRow = rows[safeIdx] || null;
 
   return (
     <div className="bg-white border border-slate-200/80 rounded-2xl p-5 sm:p-6 shadow-xs space-y-4">
+      <style>{`
+        @keyframes barShimmerLeftToRight {
+          0% { transform: translateX(-100%); }
+          100% { transform: translateX(250%); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .bar-shimmer-track { animation: none !important; }
+        }
+      `}</style>
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <div className="flex items-center gap-2">
@@ -451,31 +576,43 @@ export const ManagerPersonnelProgressChart: React.FC<
             </h3>
           </div>
           <p className="text-xs text-slate-500 mt-0.5">
-            Klik atau arahkan ke nama personil untuk melihat rincian progres
-            projek, log harian, dan KPI.
+            Sorotan berjalan otomatis per personil; arahkan kursor atau klik
+            baris untuk menjeda.
           </p>
         </div>
 
         <div className="flex items-center gap-2 self-start sm:self-auto">
-          <span className="text-[11px] font-bold bg-[#0A1931] text-sky-300 px-3 py-1 rounded-full">
-            {rows.length} Personil
-          </span>
           <button
             type="button"
             onClick={() => {
-              setBarsReady(false);
-              requestAnimationFrame(() => setBarsReady(true));
+              setUserPaused(false);
+              setIsLooping((v) => !v);
             }}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-100 text-slate-700 hover:bg-slate-200 transition cursor-pointer"
-            title="Putar ulang animasi bar"
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+              isLooping && !userPaused
+                ? "bg-sky-600 text-white hover:bg-sky-700"
+                : "bg-slate-200 text-slate-800 hover:bg-slate-300"
+            }`}
           >
-            <RotateCcw className="w-3 h-3" />
-            <span>Animasi</span>
+            {isLooping && !userPaused ? (
+              <>
+                <Pause className="w-3 h-3" />
+                <span>Jeda</span>
+              </>
+            ) : (
+              <>
+                <Play className="w-3 h-3" />
+                <span>Jalan</span>
+              </>
+            )}
           </button>
+
+          <span className="text-[11px] font-bold bg-[#0A1931] text-sky-300 px-3 py-1 rounded-full">
+            {rows.length} Personil
+          </span>
         </div>
       </div>
 
-      {/* Panel Detail Personil Terpilih */}
       {activeRow && (
         <div className="rounded-xl bg-[#F8FAFC] border border-sky-200/80 p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
           <div className="min-w-0">
@@ -524,12 +661,10 @@ export const ManagerPersonnelProgressChart: React.FC<
         </div>
       )}
 
-      <div className="space-y-2.5">
-        {rows.map((r) => {
-          const isSelected = activeRow?.user_id === r.user_id;
-          const targetWidth = barsReady
-            ? Math.max(0, Math.min(100, r.overall))
-            : 0;
+      <div onMouseLeave={() => setUserPaused(false)} className="space-y-2">
+        {rows.map((r, idx) => {
+          const isSelected = idx === safeIdx;
+          const widthPct = Math.max(0, Math.min(100, r.overall));
           const barColor =
             r.overall >= 80
               ? "bg-[#0D2B6B]"
@@ -540,16 +675,27 @@ export const ManagerPersonnelProgressChart: React.FC<
           return (
             <div
               key={r.user_id}
-              onMouseEnter={() => setSelectedUserId(r.user_id)}
-              onClick={() => setSelectedUserId(r.user_id)}
-              className={`p-2 rounded-xl transition cursor-pointer ${
+              onMouseEnter={() => {
+                setUserPaused(true);
+                setCursorIdx(idx);
+              }}
+              onClick={() => {
+                setUserPaused(true);
+                setCursorIdx(idx);
+              }}
+              className={`p-2 rounded-xl transition-all duration-300 cursor-pointer ${
                 isSelected
-                  ? "bg-sky-50/80 ring-1 ring-sky-200"
+                  ? "bg-sky-50/90 ring-1 ring-sky-300 translate-x-1"
                   : "hover:bg-slate-50"
               }`}
             >
               <div className="flex items-center justify-between text-xs gap-2 mb-1">
                 <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 transition-opacity ${
+                      isSelected ? "bg-sky-600 opacity-100" : "opacity-0"
+                    }`}
+                  />
                   <span
                     className={`font-bold truncate ${
                       isSelected ? "text-[#0D2B6B]" : "text-slate-800"
@@ -566,11 +712,21 @@ export const ManagerPersonnelProgressChart: React.FC<
                 </span>
               </div>
 
-              <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60">
+              <div className="relative w-full h-2.5 bg-slate-100 rounded-full overflow-hidden border border-slate-200/60">
                 <div
-                  className={`h-full ${barColor} rounded-full transition-all duration-700 ease-out`}
-                  style={{ width: `${targetWidth}%` }}
-                />
+                  className={`relative h-full ${barColor} rounded-full overflow-hidden transition-all duration-500 ease-out`}
+                  style={{ width: `${widthPct}%` }}
+                >
+                  {isLooping && !userPaused && (
+                    <div
+                      aria-hidden="true"
+                      className="bar-shimmer-track w-1/2 h-full bg-gradient-to-r from-transparent via-white/35 to-transparent"
+                      style={{
+                        animation: "barShimmerLeftToRight 2.4s linear infinite",
+                      }}
+                    />
+                  )}
+                </div>
               </div>
             </div>
           );
